@@ -4,6 +4,7 @@ import { api } from "../api";
 export default function Writes() {
   const [boards, setBoards] = useState([]);
   const [rows, setRows] = useState([]);
+  const [light, setLight] = useState(null);
   const [boardId, setBoardId] = useState(1);
   const [payload, setPayload] = useState("cfg=1");
   const [err, setErr] = useState("");
@@ -12,8 +13,11 @@ export default function Writes() {
   const load = async () => {
     setErr("");
     try {
-      setBoards(await api.boards());
+      const b = await api.boards();
+      setBoards(b);
       setRows(await api.writes());
+      const cur = b.find((x) => x.id === boardId) || b[0];
+      if (cur) setLight(await api.feedLight(cur.id));
     } catch (e) {
       setErr(String(e.message || e));
     }
@@ -22,6 +26,15 @@ export default function Writes() {
   useEffect(() => {
     load();
   }, []);
+
+  const selectBoard = async (id) => {
+    setBoardId(id);
+    try {
+      setLight(await api.feedLight(id));
+    } catch (e) {
+      setErr(String(e.message || e));
+    }
+  };
 
   const tryWrite = async () => {
     setErr("");
@@ -39,10 +52,10 @@ export default function Writes() {
   return (
     <div className="page">
       <h1>业务写口</h1>
-      <p className="sub">试探板侧业务写。复位窗禁写或已扳闩时应拒写并留痕。</p>
+      <p className="sub">试探板侧业务写。复位窗禁写、红账未关或已扳闩时应拒写并留痕。</p>
       <div className="panel">
         <div className="row">
-          <select value={boardId} onChange={(e) => setBoardId(Number(e.target.value))}>
+          <select value={boardId} onChange={(e) => selectBoard(Number(e.target.value))}>
             {boards.map((b) => (
               <option key={b.id} value={b.id}>
                 #{b.id} {b.name}
@@ -55,6 +68,16 @@ export default function Writes() {
             刷新
           </button>
         </div>
+        {light && (
+          <div className="posture-line">
+            <span>闩态 <b className="mono">{light.latch_state}</b></span>
+            <span>开窗 <b className="mono">{light.open_window_id ?? "—"}</b></span>
+            <span>红账 <b className="mono">{light.open_red_ledger_id ?? "—"}</b></span>
+            <span>写口闸 <b className={light.latch_open && !light.open_window_id && !light.open_red_ledger_id ? "ok" : "err"}>
+              {light.latch_open && !light.open_window_id && !light.open_red_ledger_id ? "放行" : "拦截"}
+            </b></span>
+          </div>
+        )}
         {err && <div className="err">{err}</div>}
         {msg && <div className="ok">{msg}</div>}
       </div>

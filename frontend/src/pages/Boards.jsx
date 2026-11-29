@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
+import { Led, Gaps } from "../components/FeedLight";
 
 export default function Boards() {
   const [rows, setRows] = useState([]);
@@ -74,6 +75,8 @@ export default function Boards() {
               <th>名称</th>
               <th>超时</th>
               <th>闩态</th>
+              <th>已喂灯</th>
+              <th>缺口</th>
               <th>世代</th>
               <th>最后喂狗</th>
               <th></th>
@@ -87,6 +90,12 @@ export default function Boards() {
                 <td className="mono">{r.timeout_sec}s</td>
                 <td>
                   <span className={`tag ${r.latch_state === "开闩" ? "open" : "tripped"}`}>{r.latch_state}</span>
+                </td>
+                <td>
+                  <Led led={r.feed_led} />
+                </td>
+                <td>
+                  <Gaps gaps={r.gaps} />
                 </td>
                 <td className="mono">{r.feed_generation}</td>
                 <td className="mono">{r.last_feed_at}</td>

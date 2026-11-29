@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { api } from "../api";
+import { Led, Gaps } from "../components/FeedLight";
 
 export default function Latch() {
   const [boards, setBoards] = useState([]);
   const [events, setEvents] = useState([]);
+  const [light, setLight] = useState(null);
   const [boardId, setBoardId] = useState(1);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
@@ -11,8 +13,11 @@ export default function Latch() {
   const load = async () => {
     setErr("");
     try {
-      setBoards(await api.boards());
+      const b = await api.boards();
+      setBoards(b);
       setEvents(await api.latchEvents());
+      const cur = b.find((x) => x.id === boardId) || b[0];
+      if (cur) setLight(await api.feedLight(cur.id));
     } catch (e) {
       setErr(String(e.message || e));
     }
@@ -22,12 +27,21 @@ export default function Latch() {
     load();
   }, []);
 
+  const selectBoard = async (id) => {
+    setBoardId(id);
+    try {
+      setLight(await api.feedLight(id));
+    } catch (e) {
+      setErr(String(e.message || e));
+    }
+  };
+
   const trip = async () => {
     setErr("");
     setMsg("");
     try {
       await api.trip({ board_id: Number(boardId), reason: "超时未喂" });
-      setMsg("已扳闩并开复位窗");
+      setMsg("已扳闩并开复位窗；该世代已喂灯按口径重放");
       await load();
     } catch (e) {
       setErr(String(e.message || e));
@@ -52,7 +66,7 @@ export default function Latch() {
       <p className="sub">超时未喂可扳闩；扳闩同时开复位窗并挂漏喂待补。恢复后节拍世代递增。</p>
       <div className="panel">
         <div className="row">
-          <select value={boardId} onChange={(e) => setBoardId(Number(e.target.value))}>
+          <select value={boardId} onChange={(e) => selectBoard(Number(e.target.value))}>
             {boards.map((b) => (
               <option key={b.id} value={b.id}>
                 #{b.id} {b.name} · {b.latch_state}
@@ -66,7 +80,16 @@ export default function Latch() {
           <button className="ghost" onClick={load}>
             刷新
           </button>
+          {light && <Led led={light.feed_led} />}
         </div>
+        {light && (
+          <div className="posture-line">
+            <span>世代 <b className="mono">{light.generation}</b></span>
+            <span>开窗 <b className="mono">{light.open_window_id ?? "—"}</b></span>
+            <span>红账 <b className="mono">{light.open_red_ledger_id ?? "—"}</b></span>
+            <span>缺口 <Gaps gaps={light.gaps} /></span>
+          </div>
+        )}
         {err && <div className="err">{err}</div>}
         {msg && <div className="ok">{msg}</div>}
       </div>

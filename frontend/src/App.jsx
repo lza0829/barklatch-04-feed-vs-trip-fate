@@ -8,6 +8,7 @@ import Writes from "./pages/Writes";
 import Miss from "./pages/Miss";
 import Align from "./pages/Align";
 import Rules from "./pages/Rules";
+import Matrix from "./pages/Matrix";
 
 const links = [
   ["/", "板卡册"],
@@ -17,6 +18,7 @@ const links = [
   ["/writes", "业务写口"],
   ["/miss", "漏喂台账"],
   ["/align", "对读屏"],
+  ["/matrix", "互证矩阵"],
   ["/rules", "板规"],
 ];
 
@@ -46,6 +48,7 @@ export default function App() {
           <Route path="/writes" element={<Writes />} />
           <Route path="/miss" element={<Miss />} />
           <Route path="/align" element={<Align />} />
+          <Route path="/matrix" element={<Matrix />} />
           <Route path="/rules" element={<Rules />} />
         </Routes>
       </main>

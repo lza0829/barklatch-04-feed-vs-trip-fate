@@ -1,8 +1,9 @@
 from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from app.db import db
+from app.db import db, txn
 from app.services.common import emit, now_iso, row_to_dict, rows_to_list
+from app.services.feed_state import write_block_reason
 
 router = APIRouter(tags=["业务写口"])
 
@@ -27,32 +28,35 @@ def list_writes(board_id: int | None = None):
 
 @router.post("/写口/试写")
 def try_write(body: WriteIn):
-    with db() as conn:
+    reason = None
+    attempt = None
+    with txn() as conn:
         b = conn.execute("SELECT * FROM boards WHERE id=?", (body.board_id,)).fetchone()
         if not b:
             raise HTTPException(404, "板不存在")
-        win = conn.execute(
-            "SELECT * FROM reset_windows WHERE board_id=? AND status='开窗' ORDER BY id DESC LIMIT 1",
-            (body.board_id,),
-        ).fetchone()
         now = now_iso()
-        if win and win["forbid_write"]:
+        reason = write_block_reason(conn, body.board_id)
+        if reason is not None:
+            # 拒写留痕必须在抛错之前提交：在同一写事务里插入后记下结果，
+            # 抛出 HTTPException 会让 txn 回滚——所以先提交再抛。
             cur = conn.execute(
                 "INSERT INTO write_attempts(board_id, payload, result, at, note) VALUES (?,?,?,?,?)",
-                (body.board_id, body.payload, "拒写", now, "复位窗内禁业务写"),
+                (body.board_id, body.payload, "拒写", now, reason),
             )
-            emit(conn, "拒写", f"板#{body.board_id} 复位窗禁写", str(cur.lastrowid))
-            raise HTTPException(409, "复位窗内禁业务写")
-        if b["latch_state"] == "已扳闩" and not win:
+            attempt = row_to_dict(
+                conn.execute("SELECT * FROM write_attempts WHERE id=?", (cur.lastrowid,)).fetchone()
+            )
+            emit(conn, "拒写", f"板#{body.board_id} {reason}", str(cur.lastrowid))
+        else:
             cur = conn.execute(
                 "INSERT INTO write_attempts(board_id, payload, result, at, note) VALUES (?,?,?,?,?)",
-                (body.board_id, body.payload, "拒写", now, "已扳闩且无开窗记录"),
+                (body.board_id, body.payload, "写成", now, "开闩、无红账、无禁写窗，放行"),
             )
-            emit(conn, "拒写", f"板#{body.board_id} 扳闩拒写", str(cur.lastrowid))
-            raise HTTPException(409, "已扳闩，禁止业务写")
-        cur = conn.execute(
-            "INSERT INTO write_attempts(board_id, payload, result, at, note) VALUES (?,?,?,?,?)",
-            (body.board_id, body.payload, "写成", now, "开闩放行"),
-        )
-        emit(conn, "业务写", f"板#{body.board_id} 写成", str(cur.lastrowid))
-        return row_to_dict(conn.execute("SELECT * FROM write_attempts WHERE id=?", (cur.lastrowid,)).fetchone())
+            attempt = row_to_dict(
+                conn.execute("SELECT * FROM write_attempts WHERE id=?", (cur.lastrowid,)).fetchone()
+            )
+            emit(conn, "业务写", f"板#{body.board_id} 写成", str(cur.lastrowid))
+    # 事务已提交（含拒写行），此时再抛业务拒绝——留痕不会丢。
+    if reason is not None:
+        raise HTTPException(409, reason)
+    return attempt

@@ -1,8 +1,9 @@
 from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from app.db import db
+from app.db import db, txn
 from app.services.common import emit, now_iso, row_to_dict, rows_to_list
+from app.services.feed_state import board_feed_posture, feed_latch_mode
 
 router = APIRouter(tags=["漏喂台账"])
 
@@ -27,7 +28,7 @@ def list_miss(board_id: int | None = None):
 
 @router.post("/漏喂/关闭")
 def close_miss(body: CloseIn):
-    with db() as conn:
+    with txn() as conn:
         row = conn.execute("SELECT * FROM miss_ledgers WHERE id=?", (body.ledger_id,)).fetchone()
         if not row:
             raise HTTPException(404, "台账不存在")
@@ -39,4 +40,6 @@ def close_miss(body: CloseIn):
             (now, f"{row['detail']} | {body.note}", body.ledger_id),
         )
         emit(conn, "漏喂关闭", f"台账#{body.ledger_id}", str(body.ledger_id))
-        return row_to_dict(conn.execute("SELECT * FROM miss_ledgers WHERE id=?", (body.ledger_id,)).fetchone())
+        ledger = row_to_dict(conn.execute("SELECT * FROM miss_ledgers WHERE id=?", (body.ledger_id,)).fetchone())
+        posture = board_feed_posture(conn, ledger["board_id"], mode=feed_latch_mode(conn))
+        return {"台账": ledger, "已喂灯": posture}

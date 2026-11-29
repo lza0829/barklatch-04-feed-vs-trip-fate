@@ -26,7 +26,8 @@ def seed_if_empty() -> None:
                 (bid, 1, now, "种子"),
             )
         conn.execute(
-            "INSERT INTO settings(key, value) VALUES (?, ?), (?, ?), (?, ?)",
-            ("default_timeout_sec", "8", "reset_window_sec", "20", "miss_auto_open", "1"),
+            "INSERT INTO settings(key, value) VALUES (?, ?), (?, ?), (?, ?), (?, ?)",
+            ("default_timeout_sec", "8", "reset_window_sec", "20",
+             "miss_auto_open", "1", "feed_latch_mode", "绑闩臂"),
         )
-        emit(conn, "种子", "三块板已登记，节拍世代=1，闩态=开闩")
+        emit(conn, "种子", "三块板已登记，节拍世代=1，闩态=开闩，已喂口径=绑闩臂")

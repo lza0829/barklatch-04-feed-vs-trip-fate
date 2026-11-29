@@ -2,7 +2,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from app.db import db
-from app.services.common import emit, now_iso, row_to_dict, rows_to_list
+from app.services.common import emit, now_iso, row_to_dict
+from app.services.feed_state import board_feed_posture, feed_latch_mode
 
 router = APIRouter(tags=["板卡册"])
 
@@ -13,10 +14,20 @@ class BoardIn(BaseModel):
     note: str = ""
 
 
+def _with_posture(conn, board: dict) -> dict:
+    board = dict(board)
+    posture = board_feed_posture(conn, board["id"], mode=feed_latch_mode(conn))
+    board["feed_led"] = posture.get("feed_led")
+    board["feed_verdict"] = posture.get("feed_verdict")
+    board["gaps"] = posture.get("gaps", [])
+    return board
+
+
 @router.get("/板卡")
 def list_boards():
     with db() as conn:
-        return rows_to_list(conn.execute("SELECT * FROM boards ORDER BY id").fetchall())
+        rows = [row_to_dict(r) for r in conn.execute("SELECT * FROM boards ORDER BY id").fetchall()]
+        return [_with_posture(conn, r) for r in rows]
 
 
 @router.post("/板卡")
@@ -28,7 +39,7 @@ def create_board(body: BoardIn):
         )
         bid = cur.lastrowid
         emit(conn, "板卡登记", f"板#{bid} {body.name}", str(bid))
-        return row_to_dict(conn.execute("SELECT * FROM boards WHERE id=?", (bid,)).fetchone())
+        return _with_posture(conn, conn.execute("SELECT * FROM boards WHERE id=?", (bid,)).fetchone())
 
 
 @router.post("/板卡/{board_id}/撤册")

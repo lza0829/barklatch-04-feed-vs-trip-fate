@@ -1,8 +1,9 @@
 from __future__ import annotations
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.db import db
 from app.services.common import emit, rows_to_list
+from app.services.feed_state import MODES, feed_latch_mode
 
 router = APIRouter(tags=["板规"])
 
@@ -20,6 +21,8 @@ def list_settings():
 
 @router.post("/板规")
 def upsert_setting(body: SettingIn):
+    if body.key == "feed_latch_mode" and body.value not in MODES:
+        raise HTTPException(422, f"feed_latch_mode 只能是 {MODES}")
     with db() as conn:
         conn.execute(
             "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -27,6 +30,12 @@ def upsert_setting(body: SettingIn):
         )
         emit(conn, "板规", f"{body.key}={body.value}")
         return {"key": body.key, "value": body.value}
+
+
+@router.get("/口径")
+def current_mode():
+    with db() as conn:
+        return {"feed_latch_mode": feed_latch_mode(conn), "可选": list(MODES)}
 
 
 @router.get("/事件")

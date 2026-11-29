@@ -19,10 +19,12 @@ async function req(path, options = {}) {
 
 export const api = {
   health: () => req("/健康"),
+  mode: () => req("/口径"),
   boards: () => req("/板卡"),
   createBoard: (body) => req("/板卡", { method: "POST", body: JSON.stringify(body) }),
   retireBoard: (id) => req(`/板卡/${id}/撤册`, { method: "POST" }),
   feeds: (boardId) => req(boardId ? `/节拍?board_id=${boardId}` : "/节拍"),
+  feedLight: (boardId) => req(`/节拍/灯?board_id=${boardId}`),
   feed: (body) => req("/节拍/喂狗", { method: "POST", body: JSON.stringify(body) }),
   latchEvents: (boardId) => req(boardId ? `/闩事件?board_id=${boardId}` : "/闩事件"),
   trip: (body) => req("/闩/扳闩", { method: "POST", body: JSON.stringify(body) }),
@@ -33,6 +35,8 @@ export const api = {
   miss: (boardId) => req(boardId ? `/漏喂?board_id=${boardId}` : "/漏喂"),
   closeMiss: (body) => req("/漏喂/关闭", { method: "POST", body: JSON.stringify(body) }),
   align: () => req("/对读"),
+  alignBoard: (id) => req(`/对读/板/${id}`),
+  matrix: () => req("/互证矩阵"),
   settings: () => req("/板规"),
   setSetting: (body) => req("/板规", { method: "POST", body: JSON.stringify(body) }),
   events: () => req("/事件"),
